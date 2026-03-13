@@ -1,30 +1,35 @@
 import { io, type Socket } from 'socket.io-client';
 import { getToken } from './api';
 
-// Strip /api suffix to get the base server URL
-const SOCKET_URL = (import.meta.env.VITE_API_URL as string | undefined)
-  ?.replace(/\/api\/?$/, '') ?? 'http://localhost:4000';
+// VITE_SOCKET_URL must be the bare server origin — no /api, no trailing slash
+// e.g. https://bidfast-backoffice.onrender.com
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? 'http://localhost:4000';
 
 let socket: Socket | null = null;
 
-/**
- * Returns a connected Socket.io singleton authenticated with the stored JWT.
- * Creates a new connection if one doesn't already exist.
- */
 export function getSocket(): Socket {
   if (!socket) {
     socket = io(SOCKET_URL, {
       auth: { token: getToken() },
-      autoConnect: true,
-      reconnectionAttempts: 5,
+      // Start with polling (works through all proxies/CDNs),
+      // then upgrade to WebSocket once the connection is confirmed.
+      transports: ['polling', 'websocket'],
+      upgrade: true,
+      // Reconnection settings for production reliability
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      timeout: 20000,
+    });
+
+    socket.on('connect_error', (err) => {
+      console.warn('[socket] connect error:', err.message);
     });
   }
   return socket;
 }
 
-/**
- * Tear down the socket connection entirely (call on sign-out).
- */
 export function disconnectSocket(): void {
   if (socket) {
     socket.disconnect();

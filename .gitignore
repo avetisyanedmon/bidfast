@@ -1,3 +1,5 @@
 node_modules/
+dist/
 .env
 *.log
+# .env.production is safe to commit — contains no secrets, only public API URL
